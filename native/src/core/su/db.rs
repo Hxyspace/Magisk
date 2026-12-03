@@ -52,6 +52,24 @@ impl MagiskD {
         .sql_result()
     }
 
+    pub(super) fn remember_root_access(&self, uid: i32) -> SqliteResult<RootSettings> {
+        self.db_exec(
+            "INSERT INTO policies (uid, policy, until, logging, notification) VALUES (?, ?, 0, 0, 0) \
+             ON CONFLICT(uid) DO UPDATE SET policy=excluded.policy, until=0, logging=0, notification=0 \
+             WHERE policies.policy=? OR \
+             (policies.until != 0 AND policies.until <= strftime('%s', 'now'))",
+            &[
+                Integer(uid as i64),
+                Integer(SuPolicy::Allow.repr as i64),
+                Integer(SuPolicy::Query.repr as i64),
+            ],
+        )
+        .sql_result()?;
+        let mut settings = RootSettings::default();
+        self.get_root_settings(uid, &mut settings)?;
+        Ok(settings)
+    }
+
     pub fn prune_su_access(&self) {
         let mut list = UidList(Vec::new());
         if self

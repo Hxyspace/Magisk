@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="boot_stub_name">Magisk Authorization</string>
+    <string name="upgrade_title">Install full Magisk</string>
+    <string name="manager_downloading">Downloading the full Magisk app…</string>
+    <string name="manager_permission">Allow this app to install the downloaded update.</string>
+    <string name="manager_installing">Preparing the signed update…</string>
+    <string name="manager_download_error">Could not download or verify the Magisk update.</string>
+    <string name="manager_install_error">Could not open the Android update confirmation.</string>
+    <string name="manager_settings">Open installation settings</string>
+    <string name="manager_retry">Retry</string>
+</resources>

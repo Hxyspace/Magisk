@@ -48,10 +48,11 @@ macro_rules! bad_apk {
  * This method extracts the first certificate of the first signer
  * within the APK v2 signature block.
  */
-fn read_certificate(apk: &mut File, version: i32) -> Vec<u8> {
-    let res = || -> io::Result<Vec<u8>> {
+fn read_apk_certificate(apk: &mut File, version: i32) -> (Vec<u8>, bool) {
+    let res = || -> io::Result<(Vec<u8>, bool)> {
         let mut u32_val = 0u32;
         let mut u64_val = 0u64;
+        let mut auto_su_stub = false;
 
         // Find EOCD
         for i in 0u16.. {
@@ -89,10 +90,10 @@ fn read_certificate(apk: &mut File, version: i32) -> Vec<u8> {
             comment.for_each_prop(|k, v| {
                 if k == "versionCode" {
                     apk_ver = v.parse::<i32>().unwrap_or(0);
-                    false
-                } else {
-                    true
+                } else if k == "autoSuStub" {
+                    auto_su_stub = v == "1";
                 }
+                true
             });
             if version > apk_ver {
                 Err(bad_apk!("APK version too low"))?;
@@ -137,7 +138,7 @@ fn read_certificate(apk: &mut File, version: i32) -> Vec<u8> {
 
                 let mut cert = vec![0; u32_val as usize];
                 apk.read_exact(cert.as_mut())?;
-                break Ok(cert);
+                break Ok((cert, auto_su_stub));
             } else {
                 // Skip this id-value pair
                 apk.seek(SeekFrom::Current(
@@ -146,7 +147,11 @@ fn read_certificate(apk: &mut File, version: i32) -> Vec<u8> {
             }
         }
     }();
-    res.log().unwrap_or(vec![])
+    res.log().unwrap_or_default()
+}
+
+fn read_certificate(apk: &mut File, version: i32) -> Vec<u8> {
+    read_apk_certificate(apk, version).0
 }
 
 fn find_apk_path(pkg: &str) -> LoggedResult<Utf8CString> {
@@ -181,6 +186,7 @@ enum Status {
 pub struct ManagerInfo {
     stub_apk_fd: Option<File>,
     trusted_cert: Vec<u8>,
+    auto_su_stub: bool,
     repackaged_app_id: i32,
     repackaged_pkg: String,
     repackaged_cert: Vec<u8>,
@@ -192,6 +198,7 @@ impl Default for ManagerInfo {
         ManagerInfo {
             stub_apk_fd: None,
             trusted_cert: Vec::new(),
+            auto_su_stub: false,
             repackaged_app_id: -1,
             repackaged_pkg: String::new(),
             repackaged_cert: Vec::new(),
@@ -449,13 +456,19 @@ impl MagiskD {
             .join_path("stub.apk");
 
         if let Ok(mut fd) = apk.open(OFlag::O_RDONLY | OFlag::O_CLOEXEC) {
-            info.trusted_cert = read_certificate(&mut fd, MAGISK_VER_CODE);
+            let (certificate, auto_su_stub) = read_apk_certificate(&mut fd, MAGISK_VER_CODE);
+            info.auto_su_stub = auto_su_stub && !certificate.is_empty();
+            info.trusted_cert = certificate;
             // Seek the fd back to start
             fd.seek(SeekFrom::Start(0)).log_ok();
             info.stub_apk_fd = Some(fd);
         }
 
         apk.remove().log_ok();
+    }
+
+    pub fn has_auto_su_stub(&self) -> bool {
+        self.manager_info.lock().auto_su_stub
     }
 
     pub fn get_manager_uid(&self, user: i32) -> i32 {

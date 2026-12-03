@@ -180,6 +180,7 @@ fun Project.setupCoreLib() {
             }
 
             val stubTask = tasks.getByPath(":stub:comment$variantCapped")
+            val bootStubTask = tasks.getByPath(":bootstub:comment$variantCapped")
             val syncAssets = tasks.register("sync${variantCapped}Assets", SyncWithDir::class) {
                 outputFolder.set(layout.buildDirectory.dir("$variantName/assets"))
                 into(outputFolder)
@@ -198,6 +199,10 @@ fun Project.setupCoreLib() {
                     }
                 }
                 from(stubTask) {
+                    include { it.name.endsWith(".apk") }
+                    rename { "manager-stub.apk" }
+                }
+                from(bootStubTask) {
                     include { it.name.endsWith(".apk") }
                     rename { "stub.apk" }
                 }
@@ -219,7 +224,7 @@ fun Project.setupCoreLib() {
     }
 }
 
-fun Project.setupAppCommon() {
+fun Project.setupAppCommon(extraApkComment: String = "") {
     setupCommon()
 
     androidApp {
@@ -282,7 +287,7 @@ fun Project.setupAppCommon() {
                 this.signingConfig = signingConfig
                 this.comment = "version=${Config.version}\n" +
                         "versionCode=${Config.versionCode}\n" +
-                        "stubVersion=${Config.stubVersion}\n"
+                        "stubVersion=${Config.stubVersion}\n" + extraApkComment
                 this.outFolder.set(layout.buildDirectory.dir("outputs/apk/${variant.name}"))
             }
 

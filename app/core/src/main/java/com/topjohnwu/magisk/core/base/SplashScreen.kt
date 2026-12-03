@@ -135,7 +135,7 @@ class SplashController<T>(private val activity: T)
                     lifecycleScope.launch {
                         val apk = File(cacheDir, "stub.apk")
                         try {
-                            assets.open("stub.apk").writeTo(apk)
+                            assets.open(AppMigration.MANAGER_STUB_ASSET).writeTo(apk)
                             AppMigration.upgradeStub(activity, apk)?.let {
                                 startActivity(it)
                             }

@@ -32,6 +32,7 @@ import java.security.SecureRandom
 import kotlin.random.asKotlinRandom
 
 object AppMigration {
+    const val MANAGER_STUB_ASSET = "manager-stub.apk"
 
     private const val ALPHA = "abcdefghijklmnopqrstuvwxyz"
     private const val ALPHADOTS = "$ALPHA....."
@@ -196,7 +197,7 @@ object AppMigration {
     suspend fun patchAndHide(context: Context, label: String, pkg: String? = null): Boolean {
         val stub = File(context.cacheDir, "stub.apk")
         try {
-            context.assets.open("stub.apk").writeTo(stub)
+            context.assets.open(MANAGER_STUB_ASSET).writeTo(stub)
         } catch (e: IOException) {
             Timber.e(e)
             return false

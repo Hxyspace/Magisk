@@ -1,21 +1,21 @@
 use super::SuInfo;
 use super::db::RootSettings;
-use crate::consts::{INTERNAL_DIR, MAGISK_FILE_CON};
-use crate::daemon::to_user_id;
+use crate::consts::{APP_PACKAGE_NAME, INTERNAL_DIR, MAGISK_FILE_CON};
+use crate::daemon::{AID_APP_END, AID_APP_START, MagiskD, to_user_id};
 use crate::ffi::{SuPolicy, SuRequest, get_magisk_tmp};
 use crate::socket::IpcRead;
 use ExtraVal::{Bool, Int, IntList, Str};
-use base::{
-    BytesExt, FileAttr, LibcReturn, LoggedResult, ResultExt, Utf8CStrBuf, cstr, fork_dont_care,
-};
+use base::{BytesExt, FileAttr, LoggedResult, ResultExt, Utf8CStrBuf, cstr, fork_dont_care};
 use nix::fcntl::OFlag;
 use nix::poll::{PollFd, PollFlags, PollTimeout};
 use num_traits::AsPrimitive;
 use std::fmt::Write;
-use std::fs::File;
 use std::os::fd::AsFd;
 use std::os::unix::net::UCred;
 use std::process::{Command, exit};
+
+// Response from the bundled authorization stub, outside the existing SuPolicy values.
+const ALLOW_AND_REMEMBER: i32 = 4;
 
 struct Extra<'a> {
     key: &'static str,
@@ -91,6 +91,7 @@ impl Extra<'_> {
 }
 
 pub(super) struct SuAppContext<'a> {
+    pub(super) daemon: &'a MagiskD,
     pub(super) cred: UCred,
     pub(super) request: &'a SuRequest,
     pub(super) info: &'a SuInfo,
@@ -155,8 +156,8 @@ impl SuAppContext<'_> {
         extras.iter().for_each(|e| e.add_intent(&mut cmd));
         cmd.env("CLASSPATH", "/system/framework/am.jar");
 
-        // Sometimes `am start` will fail, keep trying until it works
-        loop {
+        // Give the activity manager a few chances to handle transient failures.
+        for _ in 0..3 {
             if let Ok(output) = cmd.output()
                 && !output.stdout.is_empty()
             {
@@ -175,7 +176,8 @@ impl SuAppContext<'_> {
         ))
         .ok();
 
-        let fd = || -> LoggedResult<File> {
+        let mut created = false;
+        let response = || -> LoggedResult<Option<i32>> {
             let mut attr = FileAttr::new();
             attr.st.st_mode = 0o600;
             attr.st.st_uid = self.info.mgr_uid.as_();
@@ -183,7 +185,9 @@ impl SuAppContext<'_> {
             attr.con.push_str(MAGISK_FILE_CON);
 
             fifo.mkfifo(0o600)?;
+            created = true;
             fifo.set_attr(&attr)?;
+            let mut fd = fifo.open(OFlag::O_RDWR | OFlag::O_CLOEXEC | OFlag::O_NONBLOCK)?;
 
             let extras = [
                 Extra {
@@ -201,31 +205,50 @@ impl SuAppContext<'_> {
             ];
             self.exec_cmd("request", &extras, false);
 
-            // Open with O_RDWR to prevent FIFO open block
-            let fd = fifo.open(OFlag::O_RDWR | OFlag::O_CLOEXEC)?;
             let mut pfd = [PollFd::new(fd.as_fd(), PollFlags::POLLIN)];
 
             // Wait for data input for at most 70 seconds
-            nix::poll::poll(
+            let ready = nix::poll::poll(
                 &mut pfd,
                 PollTimeout::try_from(70 * 1000).unwrap_or(PollTimeout::NONE),
             )
-            .check_os_err("poll", None, None)?;
-            Ok(fd)
+            .log()?;
+            if ready == 0
+                || !pfd[0]
+                    .revents()
+                    .is_some_and(|events| events.contains(PollFlags::POLLIN))
+            {
+                return Ok(None);
+            }
+            Ok(fd.read_decodable::<i32>().log().ok().map(i32::from_be))
         }();
 
-        fifo.remove().log_ok();
-
-        if let Ok(mut fd) = fd {
-            self.settings.policy = SuPolicy {
-                repr: fd
-                    .read_decodable::<i32>()
+        if created {
+            fifo.remove().log_ok();
+        }
+        self.settings.policy = match response.ok().flatten() {
+            Some(value) if value == SuPolicy::Allow.repr => SuPolicy::Allow,
+            Some(value) if value == SuPolicy::Restrict.repr => SuPolicy::Restrict,
+            Some(ALLOW_AND_REMEMBER)
+                if self.info.mgr_pkg == APP_PACKAGE_NAME
+                    && self.cred.uid as i32 == self.info.eval_uid
+                    && (AID_APP_START..=AID_APP_END).contains(&self.info.eval_uid)
+                    && self.daemon.has_auto_su_stub() =>
+            {
+                if let Some(saved) = self
+                    .daemon
+                    .remember_root_access(self.info.eval_uid)
                     .log()
-                    .map(i32::from_be)
-                    .unwrap_or(SuPolicy::Deny.repr),
-            };
-        } else {
-            self.settings.policy = SuPolicy::Deny;
+                    .ok()
+                {
+                    *self.settings = saved;
+                    if self.settings.policy != SuPolicy::Query {
+                        return;
+                    }
+                }
+                SuPolicy::Deny
+            }
+            _ => SuPolicy::Deny,
         };
     }
 

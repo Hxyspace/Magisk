@@ -137,6 +137,7 @@ impl MagiskD {
 
             // Talk to su manager
             let mut app = SuAppContext {
+                daemon: self,
                 cred,
                 request: &req,
                 info: &info,

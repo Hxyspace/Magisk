@@ -49,7 +49,10 @@ class DownloadProcessor(notifier: DownloadNotifier) : DownloadNotifier by notifi
                 val apk = context.cachedFile("stub.apk")
                 ZipFile.Builder().setFile(updateApk).get().use { zf ->
                     apk.delete()
-                    zf.getInputStream(zf.getEntry("assets/stub.apk")).writeTo(apk)
+                    val loader = zf.getEntry("assets/${AppMigration.MANAGER_STUB_ASSET}")
+                        ?: zf.getEntry("assets/stub.apk")
+                        ?: throw IOException("Missing manager stub")
+                    zf.getInputStream(loader).writeTo(apk)
                 }
 
                 // Patch and install

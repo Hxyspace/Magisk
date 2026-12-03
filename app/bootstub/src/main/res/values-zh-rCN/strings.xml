@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="boot_stub_name">Magisk 授权</string>
+    <string name="upgrade_title">安装完整 Magisk</string>
+    <string name="manager_downloading">正在下载完整 Magisk…</string>
+    <string name="manager_permission">请允许此应用安装已下载的更新。</string>
+    <string name="manager_installing">正在准备已签名的更新…</string>
+    <string name="manager_download_error">无法下载或验证 Magisk 更新。</string>
+    <string name="manager_install_error">无法打开 Android 更新确认界面。</string>
+    <string name="manager_settings">打开安装设置</string>
+    <string name="manager_retry">重试</string>
+</resources>
