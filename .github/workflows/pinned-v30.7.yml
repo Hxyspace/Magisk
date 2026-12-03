@@ -1,4 +1,4 @@
-name: Build signed Magisk 30.7
+name: Build signed Magisk
 
 on:
   workflow_dispatch:
@@ -49,23 +49,26 @@ jobs:
           trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$signing_dir"' EXIT
           printf '%s' "$MAGISK_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           printf '%s\n' \
-            'version=30.7' \
             "keyStore=$keystore" \
             "keyStorePass=$MAGISK_KEYSTORE_PASSWORD" \
             'keyAlias=magisk-30.7' \
             "keyPass=$MAGISK_KEYSTORE_PASSWORD" \
-            "stubApkUrl=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v30.7-pinned/Magisk-v30.7.apk" \
             > "$config"
           unset MAGISK_KEYSTORE_BASE64 MAGISK_KEYSTORE_PASSWORD
           umask 022
           python3 build.py -vr -c "$config" all
 
       - name: Name the release APK
-        run: mv out/app-release.apk out/Magisk-v30.7.apk
+        id: apk
+        run: |
+          version=$(sed -n 's/^magisk\.version=//p' app/gradle.properties)
+          : "${version:?Missing Magisk version}"
+          mv out/app-release.apk "out/Magisk-v$version.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Upload the signed APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: Magisk-v30.7-signed
-          path: out/Magisk-v30.7.apk
+          name: Magisk-v${{ steps.apk.outputs.version }}-signed
+          path: out/Magisk-v${{ steps.apk.outputs.version }}.apk
           if-no-files-found: error

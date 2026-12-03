@@ -1,8 +1,14 @@
 package com.topjohnwu.magisk.bootstub;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.net.Uri;
@@ -23,6 +29,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,6 +42,35 @@ public final class UpgradeActivity extends Activity {
     private TextView status;
     private Button button;
     private File downloaded;
+    private int installId = -1;
+    private final String installAction = UUID.randomUUID().toString();
+    private final BroadcastReceiver installResult = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent result) {
+            if (installId < 0 || result.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != installId) {
+                return;
+            }
+            int status = result.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirmation = result.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirmation != null) {
+                    try {
+                        startActivity(confirmation);
+                        installId = -1; // The system installer now owns confirmation.
+                        finish();
+                        return;
+                    } catch (ActivityNotFoundException | SecurityException e) {
+                        Log.w("MagiskBootStub", "Cannot open installer", e);
+                    }
+                }
+            } else if (status == PackageInstaller.STATUS_SUCCESS) {
+                installId = -1;
+                finish();
+                return;
+            }
+            installFailed();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle state) {
@@ -44,6 +80,7 @@ public final class UpgradeActivity extends Activity {
             finish();
             return;
         }
+        APKInstall.registerReceiver(this, installResult, new IntentFilter(installAction));
         setTitle(R.string.upgrade_title);
         status = new TextView(this);
         button = new Button(this);
@@ -133,8 +170,15 @@ public final class UpgradeActivity extends Activity {
         }
         long version = Build.VERSION.SDK_INT >= 28 ? update.getLongVersionCode() : update.versionCode;
         Signature[] installed = signers(current);
-        boolean hasManager = update.activities != null && Arrays.stream(update.activities)
-                .anyMatch(activity -> "com.topjohnwu.magisk.ui.MainActivity".equals(activity.name));
+        boolean hasManager = false;
+        if (update.activities != null) {
+            for (var activity : update.activities) {
+                if ("com.topjohnwu.magisk.ui.MainActivity".equals(activity.name)) {
+                    hasManager = true;
+                    break;
+                }
+            }
+        }
         if (version != BuildConfig.MANAGER_VERSION_CODE || !hasManager
                 || installed == null || installed.length == 0 || !Arrays.equals(installed, signers(update))) {
             throw new IOException("Unexpected manager version or signing certificate");
@@ -153,39 +197,63 @@ public final class UpgradeActivity extends Activity {
             return;
         }
         show(R.string.manager_installing, 0, null);
+        var installer = getPackageManager().getPackageInstaller();
+        var params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+        }
+        try {
+            installId = installer.createSession(params);
+        } catch (IOException | RuntimeException e) {
+            Log.w("MagiskBootStub", "Cannot create installation session", e);
+            installFailed();
+            return;
+        }
+        int id = installId;
         File apk = downloaded;
-        downloaded = null;
         worker.execute(() -> {
-            try {
-                var session = APKInstall.startSession(this, true);
-                try (var input = new FileInputStream(apk); var output = session.openStream(this)) {
+            try (var session = installer.openSession(id)) {
+                try (var input = new FileInputStream(apk);
+                     var output = session.openWrite("base.apk", 0, apk.length())) {
                     APKInstall.transfer(input, output);
                 }
-                Intent confirmation = session.waitIntent();
-                if (confirmation == null) throw new IOException("Missing installation confirmation");
-                runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        startActivity(confirmation);
-                        finish();
-                    }
-                });
+                var callback = new Intent(installAction).setPackage(getPackageName());
+                var result = PendingIntent.getBroadcast(this, id, callback, PendingIntent.FLAG_MUTABLE);
+                session.commit(result.getIntentSender());
             } catch (IOException | RuntimeException e) {
                 Log.w("MagiskBootStub", "Manager installation failed", e);
                 runOnUiThread(() -> {
-                    if (!isFinishing() && !isDestroyed()) {
-                        show(R.string.manager_install_error, R.string.manager_retry, this::startDownload);
-                    }
+                    if (installId == id) installFailed();
                 });
-            } finally {
-                apk.delete();
             }
         });
+    }
+
+    private void abandonInstall() {
+        if (installId >= 0) {
+            try {
+                getPackageManager().getPackageInstaller().abandonSession(installId);
+            } catch (SecurityException ignored) {
+                // PackageInstaller already finished this session.
+            }
+            installId = -1;
+        }
+    }
+
+    private void installFailed() {
+        abandonInstall();
+        show(R.string.manager_install_error, R.string.manager_retry, this::install);
     }
 
     private void openInstallSettings() {
         var settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.fromParts("package", getPackageName(), null));
-        startActivityForResult(settings, INSTALL_SETTINGS);
+        try {
+            startActivityForResult(settings, INSTALL_SETTINGS);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.w("MagiskBootStub", "Cannot open install settings", e);
+            show(R.string.manager_permission, R.string.manager_retry, this::install);
+        }
     }
 
     @Override
@@ -196,6 +264,8 @@ public final class UpgradeActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (status != null) unregisterReceiver(installResult);
+        abandonInstall();
         worker.shutdownNow();
         if (downloaded != null) downloaded.delete();
         super.onDestroy();

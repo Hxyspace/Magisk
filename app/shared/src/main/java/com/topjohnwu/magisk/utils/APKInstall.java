@@ -47,21 +47,12 @@ public final class APKInstall {
     }
 
     public static Session startSession(Context context) {
-        return startSession(context, false);
-    }
-
-    public static Session startSession(Context context, boolean requireUserAction) {
-        return startSession(context, null, null, null, requireUserAction);
+        return startSession(context, null, null, null);
     }
 
     public static Session startSession(Context context, String pkg,
                                        Runnable onFailure, Runnable onSuccess) {
-        return startSession(context, pkg, onFailure, onSuccess, false);
-    }
-
-    private static Session startSession(Context context, String pkg, Runnable onFailure,
-                                        Runnable onSuccess, boolean requireUserAction) {
-        var receiver = new InstallReceiver(pkg, onSuccess, onFailure, requireUserAction);
+        var receiver = new InstallReceiver(pkg, onSuccess, onFailure);
         context = context.getApplicationContext();
         if (pkg != null) {
             // If pkg is not null, look for package added event
@@ -84,18 +75,15 @@ public final class APKInstall {
         private final String packageName;
         private final Runnable onSuccess;
         private final Runnable onFailure;
-        private final boolean requireUserAction;
         private final CountDownLatch latch = new CountDownLatch(1);
         private Intent userAction = null;
 
         final String sessionId = UUID.randomUUID().toString();
 
-        private InstallReceiver(String packageName, Runnable onSuccess, Runnable onFailure,
-                                boolean requireUserAction) {
+        private InstallReceiver(String packageName, Runnable onSuccess, Runnable onFailure) {
             this.packageName = packageName;
             this.onSuccess = onSuccess;
             this.onFailure = onFailure;
-            this.requireUserAction = requireUserAction;
         }
 
         @Override
@@ -166,8 +154,7 @@ public final class APKInstall {
             var installer = context.getPackageManager().getPackageInstaller();
             var params = new SessionParams(SessionParams.MODE_FULL_INSTALL);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                params.setRequireUserAction(requireUserAction
-                        ? SessionParams.USER_ACTION_REQUIRED : SessionParams.USER_ACTION_NOT_REQUIRED);
+                params.setRequireUserAction(SessionParams.USER_ACTION_NOT_REQUIRED);
             }
             var session = installer.openSession(installer.createSession(params));
             var out = session.openWrite(sessionId, 0, -1);

@@ -54,10 +54,11 @@ impl MagiskD {
 
     pub(super) fn remember_root_access(&self, uid: i32) -> SqliteResult<RootSettings> {
         self.db_exec(
-            "INSERT INTO policies (uid, policy, until, logging, notification) VALUES (?, ?, 0, 0, 0) \
-             ON CONFLICT(uid) DO UPDATE SET policy=excluded.policy, until=0, logging=0, notification=0 \
-             WHERE policies.policy=? OR \
-             (policies.until != 0 AND policies.until <= strftime('%s', 'now'))",
+            // Android supplies libsqlite; older releases do not support UPSERT.
+            "INSERT OR REPLACE INTO policies (uid, policy, until, logging, notification) \
+             SELECT ?1, ?2, 0, 0, 0 WHERE NOT EXISTS (\
+                 SELECT 1 FROM policies WHERE uid=?1 AND COALESCE(\
+                     policy=?3 OR (until != 0 AND until <= strftime('%s', 'now')), 0) = 0)",
             &[
                 Integer(uid as i64),
                 Integer(SuPolicy::Allow.repr as i64),

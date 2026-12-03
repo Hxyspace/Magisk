@@ -10,8 +10,9 @@ android {
         applicationId = "com.topjohnwu.magisk"
         versionCode = 1
         versionName = "1.0"
+        val releaseTag = "v${Config.version}"
         val upgradeUrl = Config["stubApkUrl"]
-            ?: "https://github.com/Hxyspace/Magisk/releases/download/v30.7-pinned/Magisk-v30.7.apk"
+            ?: "https://github.com/Hxyspace/Magisk/releases/download/$releaseTag/Magisk-$releaseTag.apk"
         require(upgradeUrl.startsWith("https://"))
         buildConfigField("String", "MANAGER_APK_URL", "\"$upgradeUrl\"")
         buildConfigField("int", "MANAGER_VERSION_CODE", "${Config.versionCode}")
