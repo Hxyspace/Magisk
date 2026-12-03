@@ -16,24 +16,29 @@ android {
     val base = "https://github.com/topjohnwu/Magisk/releases/download/"
     val url = base + "v${Config.version}/Magisk-v${Config.version}.apk"
     val canaryUrl = base + "canary-${Config.versionCode}/"
+    val configuredUrl = Config["stubApkUrl"]
 
     defaultConfig {
         applicationId = "com.topjohnwu.magisk"
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "APK_URL", "\"$url\"")
+        buildConfigField("String", "APK_URL", "\"${configuredUrl ?: url}\"")
         buildConfigField("int", "STUB_VERSION", Config.stubVersion)
     }
 
     buildTypes {
         release {
-            if (canary) buildConfigField("String", "APK_URL", "\"${canaryUrl}app-release.apk\"")
+            if (canary && configuredUrl == null) {
+                buildConfigField("String", "APK_URL", "\"${canaryUrl}app-release.apk\"")
+            }
             proguardFiles("proguard-rules.pro")
             isMinifyEnabled = true
             isShrinkResources = false
         }
         debug {
-            if (canary) buildConfigField("String", "APK_URL", "\"${canaryUrl}app-debug.apk\"")
+            if (canary && configuredUrl == null) {
+                buildConfigField("String", "APK_URL", "\"${canaryUrl}app-debug.apk\"")
+            }
         }
     }
 

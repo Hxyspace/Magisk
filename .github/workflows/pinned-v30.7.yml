@@ -1,0 +1,71 @@
+name: Build signed Magisk 30.7
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pinned-v30.7-signing
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Hxyspace/Magisk' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out pinned source and submodules
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install pinned Android SDK and Magisk NDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36.1' 'build-tools;36.1.0'
+          python3 build.py -v ndk
+
+      - name: Build the release APK and bundled stub
+        shell: bash
+        env:
+          MAGISK_KEYSTORE_BASE64: ${{ secrets.MAGISK_KEYSTORE_BASE64 }}
+          MAGISK_KEYSTORE_PASSWORD: ${{ secrets.MAGISK_KEYSTORE_PASSWORD }}
+        run: |
+          : "${MAGISK_KEYSTORE_BASE64:?Missing Magisk keystore secret}"
+          : "${MAGISK_KEYSTORE_PASSWORD:?Missing Magisk keystore password}"
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/magisk-signing.XXXXXX")"
+          keystore="$signing_dir/magisk.p12"
+          config="$signing_dir/config.prop"
+          trap 'python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" "$signing_dir"' EXIT
+          printf '%s' "$MAGISK_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          printf '%s\n' \
+            'version=30.7' \
+            "keyStore=$keystore" \
+            "keyStorePass=$MAGISK_KEYSTORE_PASSWORD" \
+            'keyAlias=magisk-30.7' \
+            "keyPass=$MAGISK_KEYSTORE_PASSWORD" \
+            "stubApkUrl=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v30.7-pinned/Magisk-v30.7.apk" \
+            > "$config"
+          unset MAGISK_KEYSTORE_BASE64 MAGISK_KEYSTORE_PASSWORD
+          umask 022
+          python3 build.py -vr -c "$config" all
+
+      - name: Name the release APK
+        run: mv out/app-release.apk out/Magisk-v30.7.apk
+
+      - name: Upload the signed APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: Magisk-v30.7-signed
+          path: out/Magisk-v30.7.apk
+          if-no-files-found: error

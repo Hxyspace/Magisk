@@ -6,6 +6,11 @@
 # The version name of Magisk. Default: git HEAD short SHA1
 version=string
 
+# Download URL for the manager APK offered by the bundled stub.
+# Defaults to the upstream release or Canary APK for this build.
+# The download must use the same signing certificate as the bundled stub.
+# stubApkUrl=https://github.com/OWNER/REPO/releases/download/TAG/Magisk.apk
+
 # Output path. Default: out
 outdir=string
 
