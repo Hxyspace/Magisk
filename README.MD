@@ -4,6 +4,8 @@
 
 #### This is not an officially supported Google product
 
+[本分支说明（中文）](docs/fork-zh.md) · 了解内置轻量管理器的自动 root 授权范围，以及如何安装完整管理器。
+
 ## Introduction
 
 Magisk is a suite of open source software for customizing Android, supporting devices higher than Android 6.0.<br>
