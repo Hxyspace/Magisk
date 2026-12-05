@@ -16,6 +16,7 @@ import java.nio.ByteBuffer;
 public final class AuthorizationActivity extends Activity {
     private static final int DENY = 1;
     private static final int ALLOW_AND_REMEMBER = 4;
+    private static final int SHELL_UID = 2000;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -52,7 +53,8 @@ public final class AuthorizationActivity extends Activity {
                     || (info.st_mode & 0777) != 0600) {
                 return;
             }
-            int response = uid >= 10000 && uid <= 19999 ? ALLOW_AND_REMEMBER : DENY;
+            boolean eligible = uid == SHELL_UID || (uid >= 10000 && uid <= 19999);
+            int response = eligible ? ALLOW_AND_REMEMBER : DENY;
             byte[] reply = ByteBuffer.allocate(Integer.BYTES).putInt(response).array();
             Os.write(pipe, reply, 0, reply.length);
         } finally {

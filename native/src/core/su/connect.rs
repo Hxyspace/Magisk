@@ -1,7 +1,7 @@
 use super::SuInfo;
 use super::db::RootSettings;
 use crate::consts::{APP_PACKAGE_NAME, INTERNAL_DIR, MAGISK_FILE_CON};
-use crate::daemon::{AID_APP_END, AID_APP_START, MagiskD, to_user_id};
+use crate::daemon::{AID_APP_END, AID_APP_START, AID_SHELL, MagiskD, to_user_id};
 use crate::ffi::{SuPolicy, SuRequest, get_magisk_tmp};
 use crate::socket::IpcRead;
 use ExtraVal::{Bool, Int, IntList, Str};
@@ -232,7 +232,7 @@ impl SuAppContext<'_> {
             Some(ALLOW_AND_REMEMBER)
                 if self.info.mgr_pkg == APP_PACKAGE_NAME
                     && self.cred.uid as i32 == self.info.eval_uid
-                    && (AID_APP_START..=AID_APP_END).contains(&self.info.eval_uid)
+                    && matches!(self.info.eval_uid, AID_SHELL | AID_APP_START..=AID_APP_END)
                     && self.daemon.has_auto_su_stub() =>
             {
                 if let Some(saved) = self
