@@ -189,18 +189,30 @@ if [ -n "$PREINITDEVICE" ]; then
 fi
 [ -n "$SHA1" ] && echo "SHA1=$SHA1" >> config
 
-./magiskboot cpio $RAMDISK \
-"add 0750 init magiskinit" \
-"mkdir 0750 overlay.d" \
-"mkdir 0750 overlay.d/sbin" \
-"add 0644 overlay.d/sbin/magisk.xz magisk.xz" \
-"add 0644 overlay.d/sbin/stub.xz stub.xz" \
-"add 0644 overlay.d/sbin/init-ld.xz init-ld.xz" \
-"patch" \
-"$SKIP_BACKUP backup ramdisk.cpio.orig" \
-"mkdir 000 .backup" \
-"add 000 .backup/.magisk config" \
-|| abort "! Unable to patch ramdisk"
+# Select by the target ramdisk, which may belong to a different device than the patching app.
+patch_ramdisk() {
+  set -- "add 0750 init magiskinit" "mkdir 0750 overlay.d" "mkdir 0750 overlay.d/sbin"
+  if [ -f device-manager.apk ] &&
+     ./magiskboot cpio "$RAMDISK" "extract system/etc/ramdisk/build.prop device-target.prop" >/dev/null 2>&1; then
+    if grep -Eq '^ro\.bootimage\.build\.fingerprint=ZTE/(MU300/MU300|U30Air/U30Air):13/' device-target.prop; then
+      ui_print "- Including Device Manager for ZTE"
+      set -- "$@" \
+        "add 0644 overlay.d/device_manager.rc device_manager.rc" \
+        "add 0644 overlay.d/sbin/device_manager_install.sh device_manager_install.sh" \
+        "add 0644 overlay.d/sbin/device-manager.apk device-manager.apk"
+    fi
+    rm device-target.prop
+  fi
+  ./magiskboot cpio "$RAMDISK" "$@" \
+    "add 0644 overlay.d/sbin/magisk.xz magisk.xz" \
+    "add 0644 overlay.d/sbin/stub.xz stub.xz" \
+    "add 0644 overlay.d/sbin/init-ld.xz init-ld.xz" \
+    "patch" \
+    "$SKIP_BACKUP backup ramdisk.cpio.orig" \
+    "mkdir 000 .backup" \
+    "add 000 .backup/.magisk config"
+}
+patch_ramdisk || abort "! Unable to patch ramdisk"
 
 rm -f ramdisk.cpio.orig config *.xz
 

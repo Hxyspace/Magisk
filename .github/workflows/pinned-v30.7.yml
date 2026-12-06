@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'Hxyspace/Magisk' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Hxyspace/Magisk' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/zte-device-tools')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
 
@@ -52,13 +52,14 @@ jobs:
             "keyStore=$keystore" \
             "keyStorePass=$MAGISK_KEYSTORE_PASSWORD" \
             'keyAlias=magisk-30.7' \
+            'deviceManager=true' \
             "keyPass=$MAGISK_KEYSTORE_PASSWORD" \
             > "$config"
           unset MAGISK_KEYSTORE_BASE64 MAGISK_KEYSTORE_PASSWORD
           umask 022
           python3 build.py -vr -c "$config" all
 
-      - name: Name the release APK
+      - name: Name the ZTE Magisk APK
         id: apk
         run: |
           version=$(sed -n 's/^magisk\.version=//p' app/gradle.properties)
@@ -71,4 +72,11 @@ jobs:
         with:
           name: Magisk-v${{ steps.apk.outputs.version }}-signed
           path: out/Magisk-v${{ steps.apk.outputs.version }}.apk
+          if-no-files-found: error
+
+      - name: Upload Device Manager for manual installation
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: DeviceManager-signed
+          path: out/DeviceManager.apk
           if-no-files-found: error

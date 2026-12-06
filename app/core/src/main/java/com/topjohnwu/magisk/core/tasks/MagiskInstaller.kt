@@ -165,6 +165,11 @@ abstract class MagiskInstallImpl protected constructor(
                 val dest = File(installDir, script)
                 context.assets.open(script).writeTo(dest)
             }
+            if (context.assets.list("")?.contains("device-manager.apk") == true) {
+                for (name in listOf("device-manager.apk", "device_manager.rc", "device_manager_install.sh")) {
+                    context.assets.open(name).writeTo(File(installDir, name))
+                }
+            }
             // Extract chromeos tools
             File(installDir, "chromeos").mkdir()
             for (file in listOf("futility", "kernel_data_key.vbprivk", "kernel.keyblock")) {

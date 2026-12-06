@@ -13,7 +13,8 @@ android {
     namespace = "com.topjohnwu.magisk"
 
     val canary = !Config.version.contains(".")
-    val base = "https://github.com/topjohnwu/Magisk/releases/download/"
+    val releaseRepo = if ("-zte." in Config.version) "Hxyspace/Magisk" else "topjohnwu/Magisk"
+    val base = "https://github.com/$releaseRepo/releases/download/"
     val url = base + "v${Config.version}/Magisk-v${Config.version}.apk"
     val canaryUrl = base + "canary-${Config.versionCode}/"
     val configuredUrl = Config["stubApkUrl"]

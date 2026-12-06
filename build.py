@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 from pathlib import Path
 from zipfile import ZipFile
@@ -394,7 +395,7 @@ def find_jdk():
     return env
 
 
-def build_apk(module: str):
+def build_apk(module: str, extra_args=()):
     ensure_paths()
     env = find_jdk()
     props = args.config.resolve()
@@ -407,6 +408,7 @@ def build_apk(module: str):
             f"{module}:assemble{build_type}",
             f"-PconfigPath={props}",
             f"-PabiList={','.join(build_abis.keys())}",
+            *extra_args,
         ],
         env=env,
     )
@@ -425,9 +427,45 @@ def build_apk(module: str):
     return target
 
 
+def build_device_manager(assets: Path):
+    header("* Building the standalone Device Manager APK")
+    ensure_paths()
+    if not args.release or not all(config.get(key) for key in ("keyStore", "keyStorePass", "keyAlias", "keyPass")):
+        error("deviceManager=true requires a signed release build")
+
+    result = execv(
+        [gradlew, "-p", "device-tools", "assembleRelease", f"-PconfigPath={args.config.resolve()}"],
+        env=find_jdk(),
+    )
+    if result.returncode != 0:
+        error("Device Manager build failed")
+
+    source = Path("device-tools/build/outputs/apk/release/DeviceManager-release.apk")
+    aapt = sdk_path / "build-tools" / "36.1.0" / f"aapt{EXE_EXT}"
+    badging = subprocess.check_output([aapt, "dump", "badging", source], text=True)
+    version = re.search(
+        r"^package: name='io\.github\.hxyspace\.zte\.devicetools' versionCode='([0-9]+)'",
+        badging, re.MULTILINE,
+    )
+    if not version or int(version[1]) <= 0:
+        error("Unable to read a valid Device Manager version code")
+
+    shutil.copyfile(source, config["outdir"] / "DeviceManager.apk")
+    shutil.copyfile(source, assets / "device-manager.apk")
+    boot = Path("device-tools", "boot")
+    shutil.copyfile(boot / "device_manager_install.sh", assets / "device_manager_install.sh")
+    rc = (boot / "device_manager.rc.in").read_text()
+    (assets / "device_manager.rc").write_bytes(rc.replace("@VERSION_CODE@", version[1]).encode())
+
+
 def build_app():
     header("* Building the Magisk app")
-    apk = build_apk(":apk")
+    if config.get("deviceManager") == "true":
+        with tempfile.TemporaryDirectory(prefix="magisk-device-manager-") as folder:
+            build_device_manager(Path(folder))
+            apk = build_apk(":apk", [f"-PdeviceManagerAssets={folder}"])
+    else:
+        apk = build_apk(":apk")
 
     build_type = "release" if args.release else "debug"
 

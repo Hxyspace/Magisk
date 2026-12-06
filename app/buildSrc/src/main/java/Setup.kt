@@ -191,6 +191,7 @@ fun Project.setupCoreLib() {
                     include("util_functions.sh", "boot_patch.sh", "addon.d.sh",
                         "app_functions.sh", "uninstaller.sh", "module_installer.sh")
                 }
+                providers.gradleProperty("deviceManagerAssets").orNull?.let { from(it) }
                 from(rootFile("tools/bootctl"))
                 into("chromeos") {
                     from(rootFile("tools/futility"))
