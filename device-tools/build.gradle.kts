@@ -1,5 +1,11 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "9.0.1"
+}
+
+val signing = providers.gradleProperty("configPath").orNull?.let { path ->
+    Properties().apply { file(path).inputStream().use(::load) }
 }
 
 android {
@@ -16,6 +22,16 @@ android {
         versionCode = 4
         versionName = "0.2.1"
         testInstrumentationRunner = "io.github.hxyspace.zte.devicetools.BackupInstrumentation"
+    }
+
+    if (signing != null) {
+        val deviceManagerSigning = signingConfigs.create("distribution") {
+            storeFile = rootProject.projectDir.parentFile.resolve(signing.getProperty("keyStore"))
+            storePassword = signing.getProperty("keyStorePass")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("keyPass")
+        }
+        buildTypes.getByName("release").signingConfig = deviceManagerSigning
     }
 
     buildFeatures {

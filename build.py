@@ -745,7 +745,7 @@ def parse_props(file: Path) -> dict[str, str]:
         for line in [l.strip(" \t\r\n") for l in f]:
             if line.startswith("#") or len(line) == 0:
                 continue
-            prop = line.split("=")
+            prop = line.split("=", 1)
             if len(prop) != 2:
                 continue
             key = prop[0].strip(" \t\r\n")
