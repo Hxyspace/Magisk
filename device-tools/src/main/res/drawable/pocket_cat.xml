@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- A pocket console with cat ears and a little screen face. -->
+    <group android:pivotX="54" android:pivotY="54" android:rotation="-6">
+        <path android:fillColor="#76BDAF" android:pathData="M28,64 Q29,80 45,81 L65,81 Q81,80 81,65 L80,52 L28,52Z"/>
+        <path android:fillColor="#FFE6B0" android:strokeColor="#303954" android:strokeWidth="2.2" android:strokeLineJoin="round"
+            android:pathData="M28,51 Q28,46 31,42 L31,31 Q31,26 35,28 L47,36 Q54,34 63,36 L74,29 Q78,26 78,32 L77,43 Q81,47 81,53 L80,64 Q79,75 68,77 Q54,80 39,76 Q29,74 28,64Z"/>
+        <path android:fillColor="#F9A396" android:pathData="M34,32 L42,37 L34,40Z M69,38 L75,33 L74,41Z"/>
+        <path android:fillColor="#32405A" android:pathData="M35,53 Q35,45 43,45 L67,45 Q74,45 74,53 L74,57 Q74,64 67,65 L43,65 Q35,65 35,57Z"/>
+        <path android:fillColor="#B7F8E4" android:pathData="M42,54 Q42,51 44,51 Q46,51 46,54 L46,56 Q46,58 44,58 Q42,58 42,56Z M63,54 Q63,51 65,51 Q67,51 67,54 L67,56 Q67,58 65,58 Q63,58 63,56Z"/>
+        <path android:fillColor="@android:color/transparent" android:strokeColor="#BCF7E8" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M51,56 Q54,60 58,56"/>
+        <path android:fillColor="#EB9787" android:pathData="M39,59h5v2h-5z M66,59h5v2h-5z"/>
+        <path android:fillColor="#CD8262" android:pathData="M37,70h10v2h-10z"/>
+        <path android:fillColor="#F09383" android:strokeColor="#795A56" android:strokeWidth="1" android:pathData="M65,69a2.4,2.4 0,1 0,4.8 0a2.4,2.4 0,1 0,-4.8 0"/>
+    </group>
+</vector>

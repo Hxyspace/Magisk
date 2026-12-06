@@ -1,0 +1,28 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="24dp" android:paddingTop="30dp" android:paddingBottom="24dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:accessibilityHeading="true" android:fontFamily="sans-serif-medium" android:textSize="30sp"
+                android:textColor="#13273D" android:text="@string/title_identifiers"/>
+            <ImageButton android:id="@+id/refresh" android:layout_width="48dp" android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/refresh" android:src="@drawable/ic_refresh"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="22dp" android:padding="22dp" android:orientation="vertical" android:background="@drawable/identifier_card">
+            <TextView style="@style/Label" android:text="@string/imei_first"/>
+            <TextView android:id="@+id/imeiFirst" style="@style/Number"/>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginVertical="19dp"
+                android:background="#E4EAF1" android:importantForAccessibility="no"/>
+            <TextView style="@style/Label" android:text="@string/imei_second"/>
+            <TextView android:id="@+id/imeiSecond" style="@style/Number"/>
+        </LinearLayout>
+        <Button android:id="@+id/editFirst" style="@style/Action" android:layout_marginTop="20dp"
+            android:background="@drawable/primary_action" android:text="@string/edit" android:textColor="#FFFFFF"/>
+        <Button android:id="@+id/restore" android:visibility="gone" style="@style/Action" android:layout_marginTop="4dp" android:text="@string/restore"/>
+        <TextView android:id="@+id/message" style="@style/Label" android:layout_marginTop="8dp"
+            android:gravity="center" android:accessibilityLiveRegion="polite" android:visibility="gone"/>
+    </LinearLayout>
+</ScrollView>

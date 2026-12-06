@@ -1,0 +1,2 @@
+on property:sys.boot_completed=1
+    exec_background u:r:magisk:s0 root root -- /system/bin/sh ${MAGISKTMP}/device_manager_install.sh ${MAGISKTMP}/device-manager.apk @VERSION_CODE@
