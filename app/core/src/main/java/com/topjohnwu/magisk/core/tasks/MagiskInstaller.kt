@@ -166,7 +166,10 @@ abstract class MagiskInstallImpl protected constructor(
                 context.assets.open(script).writeTo(dest)
             }
             if (context.assets.list("")?.contains("device-manager.apk") == true) {
-                for (name in listOf("device-manager.apk", "device_manager.rc", "device_manager_install.sh")) {
+                for (name in listOf(
+                    "device-manager.apk", "device_manager.rc", "device_manager_install.sh",
+                    "disfota.rc", "disable_fota.sh"
+                )) {
                     context.assets.open(name).writeTo(File(installDir, name))
                 }
             }

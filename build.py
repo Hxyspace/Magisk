@@ -453,7 +453,8 @@ def build_device_manager(assets: Path):
     shutil.copyfile(source, config["outdir"] / "DeviceManager.apk")
     shutil.copyfile(source, assets / "device-manager.apk")
     boot = Path("device-tools", "boot")
-    shutil.copyfile(boot / "device_manager_install.sh", assets / "device_manager_install.sh")
+    for name in ("device_manager_install.sh", "disfota.rc", "disable_fota.sh"):
+        shutil.copyfile(boot / name, assets / name)
     rc = (boot / "device_manager.rc.in").read_text()
     (assets / "device_manager.rc").write_bytes(rc.replace("@VERSION_CODE@", version[1]).encode())
 

@@ -166,6 +166,29 @@ if [ -f config.orig ]; then
   rm config.orig
 fi
 
+# Inspect the target ramdisk after restoring any earlier Magisk patch. The
+# device running the installer may use different boot and encryption settings.
+ZTE_BOOT_FINGERPRINT=""
+if [ -f device-manager.apk ] &&
+   ./magiskboot cpio "$RAMDISK" "extract system/etc/ramdisk/build.prop device-target.prop" >/dev/null 2>&1; then
+  ZTE_BOOT_FINGERPRINT=$(sed -n 's/^ro\.bootimage\.build\.fingerprint=//p' device-target.prop | head -n 1)
+  rm device-target.prop
+fi
+
+ZTE_DISABLE_FOTA=false
+case "$ZTE_BOOT_FINGERPRINT" in
+  ZTE/MU300/MU300:13/TP1A.220624.014/20250120.095956:user/release-keys|\
+  ZTE/U30Air/U30Air:13/TP1A.220624.014/20250120.144311:user/release-keys)
+    ZTE_DISABLE_FOTA=true
+    PREINITDEVICE=metadata
+    KEEPVERITY=true
+    KEEPFORCEENCRYPT=true
+    PATCHVBMETAFLAG=false
+    RECOVERYMODE=false
+    LEGACYSAR=false
+    ;;
+esac
+
 ##################
 # Ramdisk Patches
 ##################
@@ -189,19 +212,22 @@ if [ -n "$PREINITDEVICE" ]; then
 fi
 [ -n "$SHA1" ] && echo "SHA1=$SHA1" >> config
 
-# Select by the target ramdisk, which may belong to a different device than the patching app.
 patch_ramdisk() {
   set -- "add 0750 init magiskinit" "mkdir 0750 overlay.d" "mkdir 0750 overlay.d/sbin"
-  if [ -f device-manager.apk ] &&
-     ./magiskboot cpio "$RAMDISK" "extract system/etc/ramdisk/build.prop device-target.prop" >/dev/null 2>&1; then
-    if grep -Eq '^ro\.bootimage\.build\.fingerprint=ZTE/(MU300/MU300|U30Air/U30Air):13/' device-target.prop; then
+  case "$ZTE_BOOT_FINGERPRINT" in
+    ZTE/MU300/MU300:13/*|ZTE/U30Air/U30Air:13/*)
       ui_print "- Including Device Manager for ZTE"
       set -- "$@" \
         "add 0644 overlay.d/device_manager.rc device_manager.rc" \
         "add 0644 overlay.d/sbin/device_manager_install.sh device_manager_install.sh" \
         "add 0644 overlay.d/sbin/device-manager.apk device-manager.apk"
-    fi
-    rm device-target.prop
+      ;;
+  esac
+  if $ZTE_DISABLE_FOTA; then
+    ui_print "- Including FOTA disable service for ZTE"
+    set -- "$@" \
+      "add 0755 overlay.d/disfota.rc disfota.rc" \
+      "add 0755 overlay.d/sbin/disable_fota.sh disable_fota.sh"
   fi
   ./magiskboot cpio "$RAMDISK" "$@" \
     "add 0644 overlay.d/sbin/magisk.xz magisk.xz" \

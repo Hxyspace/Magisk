@@ -1,0 +1,14 @@
+## custom service injected into init.rc
+# Use ${MAGISKTMP} to reference Magisk tmpfs folder
+
+on late-start
+    chmod 0755 ${MAGISKTMP}/disable_fota.sh
+    mkdir /data/local/tmp 0755 root root
+    start disable_fota_service
+
+service disable_fota_service ${MAGISKTMP}/disable_fota.sh
+    class main
+    user root
+    group root
+    oneshot
+    seclabel u:r:magisk:s0
