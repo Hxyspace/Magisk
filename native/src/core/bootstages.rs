@@ -28,6 +28,13 @@ bitflags! {
     }
 }
 
+fn safe_mode_requested(boot_count: i32) -> bool {
+    boot_count >= 2
+        || get_prop(cstr!("persist.sys.safemode")) == "1"
+        || get_prop(cstr!("ro.sys.safemode")) == "1"
+        || check_key_combo()
+}
+
 impl MagiskD {
     fn setup_magisk_env(&self) -> bool {
         info!("* Initializing Magisk environment");
@@ -118,7 +125,13 @@ impl MagiskD {
             if self.sdk_int < 24 {
                 secure_dir.mkdir(0o700).log_ok();
             } else {
-                error!("* {} is not present, abort", SECURE_DIR);
+                error!(
+                    "* {} is not present, skipping modules and scripts",
+                    SECURE_DIR
+                );
+                if !safe_mode_requested(0) {
+                    self.mount_su();
+                }
                 return true;
             }
         }
@@ -126,7 +139,10 @@ impl MagiskD {
         self.prune_su_access();
 
         if !self.setup_magisk_env() {
-            error!("* Magisk environment incomplete, abort");
+            error!("* Magisk environment incomplete, skipping modules and scripts");
+            if !safe_mode_requested(self.get_db_setting(DbEntryKey::BootloopCount)) {
+                self.mount_su();
+            }
             return true;
         }
 
@@ -135,12 +151,7 @@ impl MagiskD {
         self.set_db_setting(DbEntryKey::BootloopCount, boot_cnt + 1)
             .log()
             .ok();
-        let safe_mode = boot_cnt >= 2
-            || get_prop(cstr!("persist.sys.safemode")) == "1"
-            || get_prop(cstr!("ro.sys.safemode")) == "1"
-            || check_key_combo();
-
-        if safe_mode {
+        if safe_mode_requested(boot_cnt) {
             info!("* Safe mode triggered");
             // Disable all modules and zygisk so next boot will be clean
             disable_modules();
