@@ -1,7 +1,7 @@
 use crate::consts::{MODULEMNT, MODULEROOT, MODULEUPGRADE, WORKERDIR};
 use crate::daemon::MagiskD;
 use crate::ffi::{ModuleInfo, exec_module_scripts, exec_script, get_magisk_tmp};
-use crate::mount::setup_module_mount;
+use crate::mount::{clean_worker_mount, setup_module_mount};
 use crate::resetprop::load_prop_file;
 use base::{
     DirEntry, Directory, FsPathBuilder, LoggedResult, OsResult, ResultExt, SilentLogExt, Utf8CStr,
@@ -438,12 +438,13 @@ fn get_path_env() -> String {
         .unwrap_or_default()
 }
 
-fn inject_magisk_bins(system: &mut FsNode, is_emulator: bool) {
-    fn inject(children: &mut FsNodeMap) {
+fn magisk_bins_need_mount() -> bool {
+    get_magisk_tmp() != "/sbin" || get_path_env().split(':').all(|entry| entry != "/sbin")
+}
+
+fn inject_magisk_bins(system: &mut FsNode, is_emulator: bool, include_tools: bool) {
+    let inject = |children: &mut FsNodeMap| {
         let mut path = cstr::buf::default().join_path(get_magisk_tmp());
-
-        // Inject binaries
-
         let len = path.len();
         path.append_path("magisk");
         children.insert(
@@ -452,21 +453,21 @@ fn inject_magisk_bins(system: &mut FsNode, is_emulator: bool) {
                 src: path.to_owned(),
             },
         );
-
-        path.truncate(len);
-        path.append_path("magiskpolicy");
-        children.insert(
-            "magiskpolicy".to_string(),
-            FsNode::File {
-                src: path.to_owned(),
-            },
-        );
-
-        // Inject applet symlinks
         children.insert("su".to_string(), FsNode::MagiskLink);
-        children.insert("resetprop".to_string(), FsNode::MagiskLink);
-        children.insert("supolicy".to_string(), FsNode::MagiskLink);
-    }
+
+        if include_tools {
+            path.truncate(len);
+            path.append_path("magiskpolicy");
+            children.insert(
+                "magiskpolicy".to_string(),
+                FsNode::File {
+                    src: path.to_owned(),
+                },
+            );
+            children.insert("resetprop".to_string(), FsNode::MagiskLink);
+            children.insert("supolicy".to_string(), FsNode::MagiskLink);
+        }
+    };
 
     // Strip /system prefix to insert correct node
     fn strip_system_prefix(orig_item: &str) -> String {
@@ -819,7 +820,44 @@ fn collect_modules(zygisk_enabled: bool, open_zygisk: bool) -> Vec<ModuleInfo> {
     modules
 }
 
+fn mount_system_tree(mut system: FsNode, real: &mut dyn Utf8CStrBuf, worker: &mut dyn Utf8CStrBuf) {
+    // Move partition subtrees to their real mount points on split-partition devices.
+    let mut roots = BTreeMap::new();
+    if let FsNode::Directory { children } = &mut system {
+        for dir in SECONDARY_READ_ONLY_PARTITIONS {
+            if let Ok(attr) = dir.get_attr()
+                && attr.is_dir()
+            {
+                let name = dir.trim_start_matches('/');
+                if let Some(root) = children.remove(name) {
+                    roots.insert(name, root);
+                }
+            }
+        }
+    }
+    roots.insert("system", system);
+
+    let mut paths = MountPaths::new(real, worker);
+    for (dir, mut root) in roots {
+        root.commit(paths.append(dir), true).log_ok();
+    }
+}
+
 impl MagiskD {
+    pub fn mount_su(&self) {
+        if !magisk_bins_need_mount() {
+            return;
+        }
+
+        info!("* Mounting su from ramdisk");
+        let mut system = FsNode::new_dir();
+        inject_magisk_bins(&mut system, self.is_emulator, false);
+        let mut real = cstr::buf::dynamic(256);
+        let mut worker = cstr::buf::dynamic(256);
+        mount_system_tree(system, &mut real, &mut worker);
+        clean_worker_mount();
+    }
+
     pub fn handle_modules(&self) {
         setup_module_mount();
         upgrade_modules().ok();
@@ -883,8 +921,8 @@ impl MagiskD {
         // We directly inject file nodes into the virtual filesystem tree we built in the previous
         // step, treating Magisk just like a special "module".
 
-        if get_magisk_tmp() != "/sbin" || get_path_env().split(":").all(|s| s != "/sbin") {
-            inject_magisk_bins(&mut system, self.is_emulator);
+        if magisk_bins_need_mount() {
+            inject_magisk_bins(&mut system, self.is_emulator, true);
         }
 
         // Handle zygisk
@@ -894,43 +932,7 @@ impl MagiskD {
             inject_zygisk_bins(&zygisk.lib_name, &mut system);
         }
 
-        // Step 3: Extract all supported read-only partition roots
-        //
-        // For simplicity and backwards compatibility on older Android versions, when constructing
-        // Magisk modules, we always assume that there is only a single read-only partition mounted
-        // at /system. However, on modern Android there are actually multiple read-only partitions
-        // mounted at their respective paths. We need to extract these subtrees out of the main
-        // tree and treat them as individual trees.
-
-        let mut roots = BTreeMap::new(); /* mapOf(partition_name -> FsNode) */
-        if let FsNode::Directory { children } = &mut system {
-            for dir in SECONDARY_READ_ONLY_PARTITIONS {
-                // Only treat these nodes as root iff it is actually a directory in rootdir
-                if let Ok(attr) = dir.get_attr()
-                    && attr.is_dir()
-                {
-                    let name = dir.trim_start_matches('/');
-                    if let Some(root) = children.remove(name) {
-                        roots.insert(name, root);
-                    }
-                }
-            }
-        }
-        roots.insert("system", system);
-
         drop(paths);
-        let mut paths = MountPaths::new(&mut buf1, &mut buf2);
-
-        for (dir, mut root) in roots {
-            // Step 4: Convert virtual filesystem tree into concrete operations
-            //
-            // Compare the virtual filesystem tree we constructed against the real filesystem
-            // structure on-device to generate a series of "operations".
-            // The "core" of the logic is to decide which directories need to be rebuilt in the
-            // tmpfs worker directory, and real sub-nodes need to be mirrored inside it.
-
-            let paths = paths.append(dir);
-            root.commit(paths, true).log_ok();
-        }
+        mount_system_tree(system, &mut buf1, &mut buf2);
     }
 }

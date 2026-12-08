@@ -78,15 +78,17 @@ pub fn setup_module_mount() {
 }
 
 pub fn clean_mounts() {
-    let magisk_tmp = get_magisk_tmp();
-
-    let mut buf = cstr::buf::default();
-
-    let module_mnt = buf.append_path(magisk_tmp).append_path(MODULEMNT);
+    let module_mnt = cstr::buf::default()
+        .join_path(get_magisk_tmp())
+        .join_path(MODULEMNT);
     module_mnt.unmount().log_ok();
-    buf.clear();
+    clean_worker_mount();
+}
 
-    let worker_dir = buf.append_path(magisk_tmp).append_path(WORKERDIR);
+pub fn clean_worker_mount() {
+    let worker_dir = cstr::buf::default()
+        .join_path(get_magisk_tmp())
+        .join_path(WORKERDIR);
     let _ = || -> LoggedResult<()> {
         worker_dir.set_mount_private(true)?;
         worker_dir.unmount()?;
